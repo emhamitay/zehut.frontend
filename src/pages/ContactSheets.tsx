@@ -1,14 +1,17 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
+import { UserPicker } from '../components/UserPicker'
 import {
   generateContactPage,
   getContactPage,
   listContactPages,
+  type AuthUser,
   type ContactPage,
   type ContactPageEntry,
   type ContactPageSummary,
   type CrossPageWarning,
 } from '../lib/api'
+import { useAuth } from '../auth/AuthContext'
 import { Button } from '@/components/ui/button'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -61,13 +64,6 @@ function WarningNote({
   w: CrossPageWarning
   owner: ContactPageEntry
 }) {
-  // Live-only: this row is rendered from a freshly-fetched alert. The
-  // sheet itself stores only its citizens; the moment the underlying
-  // alert is gone (deleted on save), this row stops appearing.
-  //
-  // The note sits directly *below* the citizen it belongs to, which is
-  // ambiguous on a dense sheet. The up-arrow + the owner's own name make
-  // it unmistakable that the warning is about the row above, not below.
   const ownerName = owner.fullname ?? 'אדם ללא שם'
   const otherName = w.otherFullname ?? 'אדם ללא שם'
   return (
@@ -208,38 +204,118 @@ function PageDetail({
   )
 }
 
+// ─── generate panel ───────────────────────────────────────────────────────────
+
+function GeneratePanel({
+  currentUser,
+  onGenerate,
+  generating,
+}: {
+  currentUser: AuthUser | null
+  onGenerate: (targetUserId?: string) => void
+  generating: boolean
+}) {
+  const [forCurrentUser, setForCurrentUser] = useState(true)
+  const [targetUser, setTargetUser] = useState<AuthUser | null>(null)
+
+  function handleGenerate() {
+    if (forCurrentUser) {
+      onGenerate()
+    } else if (targetUser) {
+      onGenerate(targetUser.id)
+    }
+  }
+
+  const canGenerate = forCurrentUser || targetUser !== null
+
+  return (
+    <div className="rounded-lg border border-border/70 bg-card/50 p-4 space-y-3">
+      <div className="text-sm font-medium text-slate-700">צור דף קשר חדש</div>
+
+      <label className="flex items-center gap-2 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={forCurrentUser}
+          onChange={(e) => {
+            setForCurrentUser(e.target.checked)
+            if (e.target.checked) setTargetUser(null)
+          }}
+          className="h-4 w-4 rounded border-border accent-primary"
+        />
+        <span className="text-sm">
+          צור עבור המשתמש הנוכחי
+          {currentUser && (
+            <span className="mr-1 text-slate-500">({currentUser.username})</span>
+          )}
+        </span>
+      </label>
+
+      {!forCurrentUser && (
+        <div className="space-y-1">
+          <label className="text-xs text-slate-500">בחר משתמש</label>
+          <UserPicker
+            value={targetUser}
+            onChange={setTargetUser}
+            placeholder="הקלד שם משתמש..."
+          />
+        </div>
+      )}
+
+      <Button
+        onClick={handleGenerate}
+        disabled={generating || !canGenerate}
+        size="sm"
+      >
+        {generating ? 'יוצר דף...' : '+ צור'}
+      </Button>
+    </div>
+  )
+}
+
 // ─── main page ────────────────────────────────────────────────────────────────
 
 export default function ContactSheets() {
+  const { user: currentUser } = useAuth()
   const [pages, setPages] = useState<ContactPageSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [activePage, setActivePage] = useState<ContactPage | null>(null)
   const [generating, setGenerating] = useState(false)
   const [loadingPage, setLoadingPage] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showGeneratePanel, setShowGeneratePanel] = useState(false)
+
+  // "View as" state
+  const [viewCurrentUser, setViewCurrentUser] = useState(true)
+  const [viewUser, setViewUser] = useState<AuthUser | null>(null)
+
+  const effectiveViewUserId = viewCurrentUser ? currentUser?.id : viewUser?.id
 
   const loadList = useCallback(async () => {
+    if (!effectiveViewUserId) return
     setLoading(true)
     try {
-      const list = await listContactPages()
+      const list = await listContactPages(
+        viewCurrentUser ? undefined : effectiveViewUserId,
+      )
       setPages(list)
     } catch (err) {
       setError((err as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [effectiveViewUserId, viewCurrentUser])
 
   useEffect(() => {
     void loadList()
   }, [loadList])
 
-  async function onGenerate() {
+  async function onGenerate(targetUserId?: string) {
     setError(null)
     setGenerating(true)
     try {
-      const page = await generateContactPage()
+      const page = await generateContactPage(targetUserId)
       setActivePage(page)
+      setShowGeneratePanel(false)
       void loadList()
     } catch (err) {
       setError((err as Error).message)
@@ -269,21 +345,78 @@ export default function ContactSheets() {
     )
   }
 
+  const viewingUsername = viewCurrentUser
+    ? currentUser?.username
+    : viewUser?.username
+
   return (
     <AppLayout title="דפי קשר">
       <div className="space-y-4">
+        {/* View-as selector */}
+        <div className="rounded-lg border border-border/70 bg-card/50 p-4 space-y-3">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={viewCurrentUser}
+              onChange={(e) => {
+                setViewCurrentUser(e.target.checked)
+                if (e.target.checked) setViewUser(null)
+              }}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            <span className="text-sm font-medium">
+              הראה דפי קשר של המשתמש הנוכחי
+              {currentUser && (
+                <span className="mr-1 font-normal text-slate-500">
+                  ({currentUser.username})
+                </span>
+              )}
+            </span>
+          </label>
+
+          {!viewCurrentUser && (
+            <div className="space-y-1">
+              <label className="text-xs text-slate-500">בחר משתמש להצגה</label>
+              <UserPicker
+                value={viewUser}
+                onChange={(u) => {
+                  setViewUser(u)
+                }}
+                placeholder="הקלד שם משתמש..."
+                className="max-w-xs"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* List header */}
         <div className="flex items-center justify-between">
           <p className="text-sm text-slate-500">
             {loading
               ? ''
-              : pages.length === 0
-                ? 'אין דפי קשר קיימים.'
-                : `${pages.length} דפים`}
+              : !effectiveViewUserId && !viewCurrentUser
+                ? 'בחר משתמש להצגת הדפים שלו'
+                : pages.length === 0
+                  ? `אין דפי קשר${viewingUsername ? ` עבור ${viewingUsername}` : ''}.`
+                  : `${pages.length} דפים${viewingUsername ? ` של ${viewingUsername}` : ''}`}
           </p>
-          <Button onClick={onGenerate} disabled={generating || loading}>
-            {generating ? 'יוצר דף...' : '+ צור דף קשר חדש'}
+          <Button
+            variant={showGeneratePanel ? 'outline' : 'default'}
+            size="sm"
+            onClick={() => setShowGeneratePanel((v) => !v)}
+          >
+            {showGeneratePanel ? 'סגור' : '+ צור דף קשר חדש'}
           </Button>
         </div>
+
+        {/* Generate panel */}
+        {showGeneratePanel && (
+          <GeneratePanel
+            currentUser={currentUser}
+            onGenerate={onGenerate}
+            generating={generating}
+          />
+        )}
 
         {error && (
           <div role="alert" className="text-sm text-destructive">
@@ -293,7 +426,7 @@ export default function ContactSheets() {
 
         {loading || loadingPage ? (
           <p className="text-sm text-slate-500">טוען...</p>
-        ) : pages.length > 0 ? (
+        ) : effectiveViewUserId && pages.length > 0 ? (
           <ul className="divide-y divide-border/70 rounded-lg border border-border/70 bg-card/50">
             {pages.map((p) => (
               <li
