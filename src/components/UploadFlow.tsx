@@ -8,18 +8,25 @@ import {
   commitContacts,
   extractContacts,
   type Alert,
+  type Contact,
   type PersonWithPhones,
 } from '@/lib/api'
 import {
   shouldFallbackToAiAfterClientParse,
   tryParseExcelClientSide,
 } from '@/lib/excel-parser'
+import ReviewTable from './review/ReviewTable'
 
 type Phase =
   | { kind: 'idle' }
   | { kind: 'parsing'; fileName: string }
   | { kind: 'extracting'; fileName: string }
-  | { kind: 'committing'; fileName: string }
+  | {
+      kind: 'review'
+      fileName: string
+      contacts: Contact[]
+      aiDisabled: boolean
+    }
   | {
       kind: 'summary'
       fileName: string
@@ -43,10 +50,14 @@ const EXTRACTING_MESSAGES = [
 ]
 
 const SHOW_AI_DATA_WARNING = import.meta.env.VITE_AI_SENDS_DATA === 'true'
+// Default true — only an explicit 'false' disables AI. The backend USE_AI flag
+// is the real gate (POST /api/extract returns 503); this only keeps the client
+// from calling it and routes straight to the manual review table instead.
+const USE_AI = import.meta.env.VITE_USE_AI !== 'false'
 
 function AiDataWarningBanner() {
   console.log('SHOW_AI_DATA_WARNING', SHOW_AI_DATA_WARNING)
-  if (!SHOW_AI_DATA_WARNING) return null
+  if (!SHOW_AI_DATA_WARNING || !USE_AI) return null
 
   return (
     <div
@@ -88,6 +99,7 @@ async function parseFile(file: File) {
 export default function UploadFlow() {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [error, setError] = useState<string | null>(null)
+  const [committing, setCommitting] = useState(false)
   const [extractingMessageIndex, setExtractingMessageIndex] = useState(0)
 
   useEffect(() => {
@@ -106,16 +118,24 @@ export default function UploadFlow() {
     try {
       const payload = await parseFile(file)
 
-      let contacts: Awaited<ReturnType<typeof extractContacts>>
+      let contacts: Contact[]
+      // True only when we land in review without auto-extraction because AI is
+      // off and the file couldn't be parsed client-side — drives the notice.
+      let aiDisabled = false
 
       if (payload.type === 'excel') {
         const clientContacts = tryParseExcelClientSide(payload.sheet)
         if (
           clientContacts !== null &&
-          !shouldFallbackToAiAfterClientParse(clientContacts)
+          (!USE_AI || !shouldFallbackToAiAfterClientParse(clientContacts))
         ) {
-          // Parsed entirely on the client — skip OpenRouter
+          // Parsed entirely on the client — skip OpenRouter. When AI is off we
+          // accept the client parse as-is (no fallback is available).
           contacts = clientContacts
+        } else if (!USE_AI) {
+          // AI off and client parse failed/too weak — open review for manual fix.
+          contacts = clientContacts ?? []
+          aiDisabled = true
         } else {
           // Structure too ambiguous — fall back to server-side extraction
           const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(payload.sheet, { raw: true })
@@ -123,31 +143,51 @@ export default function UploadFlow() {
           setPhase({ kind: 'extracting', fileName: file.name })
           contacts = await extractContacts({ type: 'excel', rows })
         }
+      } else if (!USE_AI) {
+        // DOCX can't be parsed client-side — open an empty review for manual entry.
+        contacts = []
+        aiDisabled = true
       } else {
-        // DOCX always goes through OpenRouter
+        // DOCX with AI on always goes through OpenRouter
         setExtractingMessageIndex(0)
         setPhase({ kind: 'extracting', fileName: file.name })
         contacts = await extractContacts(payload)
       }
 
-      setPhase({ kind: 'committing', fileName: file.name })
-      const result = await commitContacts(contacts, file.name)
-      setPhase({
-        kind: 'summary',
-        fileName: file.name,
-        inserted: result.inserted,
-        ignored: result.ignored,
-        phoneAdded: result.phoneAdded,
-        alerts: result.alerts,
-      })
+      // Human review + confirm before anything is committed.
+      setPhase({ kind: 'review', fileName: file.name, contacts, aiDisabled })
     } catch (e) {
       setError((e as Error).message || 'אירעה שגיאה בעיבוד הקובץ')
       setPhase({ kind: 'idle' })
     }
   }
 
+  async function handleConfirm(finalContacts: Contact[]) {
+    if (phase.kind !== 'review') return
+    const { fileName } = phase
+    setError(null)
+    setCommitting(true)
+    try {
+      const result = await commitContacts(finalContacts, fileName)
+      setPhase({
+        kind: 'summary',
+        fileName,
+        inserted: result.inserted,
+        ignored: result.ignored,
+        phoneAdded: result.phoneAdded,
+        alerts: result.alerts,
+      })
+    } catch (e) {
+      // Stay on the review table so the user can retry without losing edits.
+      setError((e as Error).message || 'אירעה שגיאה בשמירה')
+    } finally {
+      setCommitting(false)
+    }
+  }
+
   function reset() {
     setError(null)
+    setCommitting(false)
     setPhase({ kind: 'idle' })
   }
 
@@ -164,14 +204,31 @@ export default function UploadFlow() {
     )
   }
 
+  if (phase.kind === 'review') {
+    return (
+      <div>
+        {error && (
+          <div role="alert" className="mb-4 text-sm text-destructive">
+            {error}
+          </div>
+        )}
+        <ReviewTable
+          initial={phase.contacts}
+          aiDisabled={phase.aiDisabled}
+          committing={committing}
+          onConfirm={handleConfirm}
+          onCancel={reset}
+        />
+      </div>
+    )
+  }
+
   const busyLabel =
     phase.kind === 'parsing'
       ? 'מעבד קובץ...'
       : phase.kind === 'extracting'
         ? EXTRACTING_MESSAGES[extractingMessageIndex]
-        : phase.kind === 'committing'
-          ? 'שומר לבסיס הנתונים...'
-          : undefined
+        : undefined
 
   return (
     <div>
