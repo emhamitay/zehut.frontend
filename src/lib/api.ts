@@ -240,8 +240,19 @@ export type ContactPageSummary = {
   createdAt: string
 }
 
-export async function generateContactPage(): Promise<ContactPage> {
-  const res = await apiFetch('/api/contact-pages', { method: 'POST' })
+export type PersonContactPageInfo = {
+  pageId: string
+  pageNumber: number
+  season: string
+  createdByUserId: string
+  createdByUsername: string
+} | null
+
+export async function generateContactPage(targetUserId?: string): Promise<ContactPage> {
+  const res = await apiFetch('/api/contact-pages', {
+    method: 'POST',
+    body: JSON.stringify(targetUserId ? { targetUserId } : {}),
+  })
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string }
     throw new Error(data.message ?? data.error ?? 'generate_failed')
@@ -249,8 +260,9 @@ export async function generateContactPage(): Promise<ContactPage> {
   return res.json()
 }
 
-export async function listContactPages(): Promise<ContactPageSummary[]> {
-  const res = await apiFetch('/api/contact-pages')
+export async function listContactPages(userId?: string): Promise<ContactPageSummary[]> {
+  const params = userId ? `?userId=${encodeURIComponent(userId)}` : ''
+  const res = await apiFetch(`/api/contact-pages${params}`)
   if (!res.ok) throw new Error('list_contact_pages_failed')
   return res.json()
 }
@@ -370,7 +382,7 @@ export async function searchPersons(
 
 export async function getPerson(
   id: string,
-): Promise<{ person: PersonWithPhones; openAlerts: Alert[] } | null> {
+): Promise<{ person: PersonWithPhones; openAlerts: Alert[]; contactPage: PersonContactPageInfo } | null> {
   const res = await apiFetch(`/api/persons/${id}`)
   if (res.status === 404) return null
   if (!res.ok) throw new Error('get_person_failed')

@@ -12,6 +12,7 @@ import {
   type Alert,
   type ConflictDetail,
   type PersonAuditField,
+  type PersonContactPageInfo,
   type PersonHistoryEntry,
   type PersonWithPhones,
 } from '../lib/api'
@@ -49,6 +50,7 @@ export default function CitizenDetail() {
   const navigate = useNavigate()
   const [person, setPerson] = useState<PersonWithPhones | null>(null)
   const [openAlerts, setOpenAlerts] = useState<Alert[]>([])
+  const [contactPage, setContactPage] = useState<PersonContactPageInfo>(null)
   const [history, setHistory] = useState<PersonHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
@@ -83,6 +85,7 @@ export default function CitizenDetail() {
       }
       setPerson(result.person)
       setOpenAlerts(result.openAlerts)
+      setContactPage(result.contactPage)
       setNationalId(result.person.nationalId ?? '')
       setFullname(result.person.fullname ?? '')
       setPhoneRows(
@@ -316,6 +319,27 @@ export default function CitizenDetail() {
               .filter(Boolean)
               .join(' · ')}
           </div>
+        </div>
+
+        <div className={`rounded-lg border p-4 ${contactPage ? 'border-blue-200 bg-blue-50/50' : 'border-border/70 bg-card/50'}`}>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            שיוך לדף קשר
+          </div>
+          {contactPage ? (
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-sm font-medium text-blue-800">
+                דף קשר #{contactPage.pageNumber}
+              </span>
+              <span className="text-xs text-slate-500">
+                · עונה {contactPage.season}
+              </span>
+              <span className="text-xs text-slate-500">
+                · של <span className="font-medium text-slate-700">{contactPage.createdByUsername}</span>
+              </span>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">האזרח אינו משויך לאף דף קשר</p>
+          )}
         </div>
 
         <section
