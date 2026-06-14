@@ -63,7 +63,7 @@ function detectRole(cell: string): ColumnRole {
 }
 
 /** Strip formatting chars then validate Israeli mobile number */
-function normalizePhone(raw: string): string | null {
+export function normalizePhone(raw: string): string | null {
   let s = raw.replace(/[\s\-.()\u00a0]/g, '')
   // Excel may strip leading zero from number-formatted cells: 521234567 → 0521234567
   if (/^5\d{8}$/.test(s)) s = '0' + s
@@ -72,7 +72,7 @@ function normalizePhone(raw: string): string | null {
 }
 
 /** Returns 9-digit string or null */
-function normalizeId(raw: string): string | null {
+export function normalizeId(raw: string): string | null {
   const s = raw.replace(/[\s-]/g, '')
   if (/^\d{9}$/.test(s)) return s
   // Leading zero may have been stripped by Excel number formatting
