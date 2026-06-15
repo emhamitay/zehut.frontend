@@ -14,7 +14,7 @@ export const REVIEW_COPY = {
   colActions: 'פעולות',
   addRow: '+ הוסף רשומה',
   addPhone: '+ הוסף טלפון',
-  removePhone: 'הסר',
+  removePhone: 'הסר טלפון זה',
   removeRow: 'מחק שורה',
   confirm: 'אישור ושמירה',
   cancel: 'ביטול',

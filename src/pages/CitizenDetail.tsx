@@ -400,7 +400,7 @@ export default function CitizenDetail() {
                     size="xs"
                     onClick={() => removePhoneRow(row.key)}
                   >
-                    הסר
+                    הסר טלפון זה
                   </Button>
                 </li>
               ))}

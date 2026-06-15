@@ -297,9 +297,9 @@ export default function ReviewTable({
         />
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white" style={{ maxHeight: '55vh' }}>
         <table className="w-full border-collapse text-sm">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b-2 border-slate-300 bg-slate-50 text-right text-slate-700">
               <th className="w-8 px-2 py-2 text-center">{C.colIndex}</th>
               <th className="px-3 py-2">{C.colName}</th>
