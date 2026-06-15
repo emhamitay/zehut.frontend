@@ -72,14 +72,13 @@ function WarningNote({
         ↑
       </td>
       <td
-        colSpan={4}
+        colSpan={3}
         className="border-b border-r-2 border-red-100 border-r-red-300 px-3 py-1.5 text-red-800"
       >
         <span className="font-semibold">שגיאת נתונים עבור {ownerName}</span>
         <span className="text-red-400"> (הרשומה שמעליה ↑)</span>
         {' — '}
-        אותו נתון רשום גם אצל <strong>{otherName}</strong>
-        {w.otherNationalId ? ` (ת.ז. ${w.otherNationalId})` : ''}, המופיע
+        אותו מספר טלפון רשום גם אצל <strong>{otherName}</strong>, המופיע
         בדף&nbsp;#{w.otherPageNumber} של{' '}
         <strong>{w.otherCreatedByUsername}</strong>. סביר שאחד הנתונים הוקלד
         בטעות — יש לתקן באחד הצדדים.
@@ -105,7 +104,6 @@ function EntryRow({
       <tr className={rowCls}>
         <td className="w-8 px-2 py-2 text-center text-xs text-slate-400">{num}</td>
         <td className="px-3 py-2 font-medium">{entry.fullname ?? '—'}</td>
-        <td className="px-3 py-2 font-mono text-slate-700">{entry.nationalId ?? '—'}</td>
         <td className="px-3 py-2 text-slate-700">{entry.phones.join(' / ') || '—'}</td>
         <td className="px-3 py-2 text-center text-slate-300">□</td>
       </tr>
@@ -126,7 +124,6 @@ function PageTable({ entries }: { entries: ContactPageEntry[] }) {
         <tr className="border-b-2 border-slate-300 bg-slate-50 text-right text-slate-700 print:bg-slate-100">
           <th className="w-8 px-2 py-2 text-center">#</th>
           <th className="px-3 py-2">שם מלא</th>
-          <th className="px-3 py-2">תעודת זהות</th>
           <th className="px-3 py-2">טלפון</th>
           <th className="w-10 px-3 py-2 text-center">✓</th>
         </tr>
@@ -147,7 +144,7 @@ function PageTable({ entries }: { entries: ContactPageEntry[] }) {
           <tbody key={gi}>
             <tr className="bg-amber-100 print:bg-amber-100">
               <td
-                colSpan={5}
+                colSpan={4}
                 className="border-t-2 border-amber-400 px-3 py-1 text-xs font-semibold text-amber-800"
               >
                 ⚠️ שגיאת נתונים בין שתי הרשומות הבאות — יש לתקן את השדה המתנגש
@@ -157,7 +154,7 @@ function PageTable({ entries }: { entries: ContactPageEntry[] }) {
               <EntryRow key={entry.personId} entry={entry} num={start + ei} isPair />
             ))}
             <tr className="bg-amber-100 print:bg-amber-100">
-              <td colSpan={5} className="border-b-2 border-amber-400 py-0.5" />
+              <td colSpan={4} className="border-b-2 border-amber-400 py-0.5" />
             </tr>
           </tbody>
         )

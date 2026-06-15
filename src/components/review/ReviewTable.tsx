@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { WarningIcon } from '../icons'
 import type { Contact } from '@/lib/api'
-import { normalizeId, normalizePhone } from '@/lib/excel-parser'
+import { normalizePhone } from '@/lib/excel-parser'
 import {
   rowHasFlag,
   summarize,
@@ -23,7 +23,6 @@ type ReviewPhoneRow = { key: string; value: string }
 type ReviewRow = {
   key: string
   fullname: string
-  nationalId: string
   phones: ReviewPhoneRow[]
 }
 
@@ -36,7 +35,6 @@ function toReviewRow(c: Contact): ReviewRow {
   return {
     key: genKey(),
     fullname: c.fullname ?? '',
-    nationalId: c.id ?? '',
     phones: c.phone.map((value) => ({ key: genKey(), value })),
   }
 }
@@ -44,7 +42,6 @@ function toReviewRow(c: Contact): ReviewRow {
 function toContacts(rows: ReviewRow[]): Contact[] {
   return rows.map((r) => ({
     fullname: r.fullname.trim() || null,
-    id: r.nationalId.trim() || null,
     phone: r.phones.map((p) => p.value.trim()).filter(Boolean),
   }))
 }
@@ -53,13 +50,12 @@ function toRowInputs(rows: ReviewRow[]): RowInput[] {
   return rows.map((r) => ({
     key: r.key,
     fullname: r.fullname,
-    nationalId: r.nationalId,
     phones: r.phones.map((p) => p.value),
   }))
 }
 
 // Identifies the single cell currently being edited across the whole table.
-// `field` is 'fullname' | 'nationalId' | `phone:${phoneKey}`.
+// `field` is 'fullname' | `phone:${phoneKey}`.
 type EditTarget = { rowKey: string; field: string }
 
 /**
@@ -190,12 +186,8 @@ export default function ReviewTable({
     setEditing({ rowKey, field })
   const stopEdit = () => setEditing(null)
 
-  function updateField(
-    rowKey: string,
-    field: 'fullname' | 'nationalId',
-    value: string,
-  ) {
-    setRows((rs) => rs.map((r) => (r.key === rowKey ? { ...r, [field]: value } : r)))
+  function updateFullname(rowKey: string, value: string) {
+    setRows((rs) => rs.map((r) => (r.key === rowKey ? { ...r, fullname: value } : r)))
     stopEdit()
   }
 
@@ -243,10 +235,7 @@ export default function ReviewTable({
 
   function addRow() {
     const rowKey = genKey()
-    setRows((rs) => [
-      ...rs,
-      { key: rowKey, fullname: '', nationalId: '', phones: [] },
-    ])
+    setRows((rs) => [...rs, { key: rowKey, fullname: '', phones: [] }])
     startEdit(rowKey, 'fullname')
   }
 
@@ -258,7 +247,6 @@ export default function ReviewTable({
       const last = rows[rows.length - 1]
       return (
         last.fullname.trim() === '' &&
-        last.nationalId.trim() === '' &&
         last.phones.every((p) => p.value.trim() === '')
       )
     })()
@@ -293,9 +281,9 @@ export default function ReviewTable({
           tone="amber"
         />
         <SummaryBadge
-          label={C.summary.missingNameAndId}
-          count={summary.missingNameAndId}
-          tone="red"
+          label={C.summary.missingName}
+          count={summary.missingName}
+          tone="amber"
         />
         <SummaryBadge
           label={C.summary.duplicates}
@@ -315,7 +303,6 @@ export default function ReviewTable({
             <tr className="border-b-2 border-slate-300 bg-slate-50 text-right text-slate-700">
               <th className="w-8 px-2 py-2 text-center">{C.colIndex}</th>
               <th className="px-3 py-2">{C.colName}</th>
-              <th className="px-3 py-2">{C.colId}</th>
               <th className="px-3 py-2">{C.colPhones}</th>
               <th className="w-24 px-3 py-2 text-center">{C.colActions}</th>
             </tr>
@@ -324,7 +311,7 @@ export default function ReviewTable({
             {rows.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={4}
                   className="px-3 py-6 text-center text-sm text-slate-500"
                 >
                   {C.empty}
@@ -334,9 +321,6 @@ export default function ReviewTable({
             {rows.map((row, i) => {
               const flags = flagsByRow.get(row.key)
               const flagged = flags ? rowHasFlag(flags) : false
-              const idInvalid =
-                row.nationalId.trim() !== '' &&
-                normalizeId(row.nationalId.trim()) === null
               return (
                 <tr
                   key={row.key}
@@ -355,18 +339,7 @@ export default function ReviewTable({
                       placeholder={C.namePlaceholder}
                       editing={isEditing(row.key, 'fullname')}
                       onStartEdit={() => startEdit(row.key, 'fullname')}
-                      onCommit={(v) => updateField(row.key, 'fullname', v)}
-                      onCancel={stopEdit}
-                    />
-                  </td>
-                  <td className="px-3 py-2 align-top">
-                    <EditableCell
-                      value={row.nationalId}
-                      placeholder={C.idPlaceholder}
-                      editing={isEditing(row.key, 'nationalId')}
-                      invalid={idInvalid}
-                      onStartEdit={() => startEdit(row.key, 'nationalId')}
-                      onCommit={(v) => updateField(row.key, 'nationalId', v)}
+                      onCommit={(v) => updateFullname(row.key, v)}
                       onCancel={stopEdit}
                     />
                   </td>

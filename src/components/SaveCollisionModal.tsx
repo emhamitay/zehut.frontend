@@ -91,7 +91,7 @@ export function SaveCollisionModal({
                   {saveCollisionLine(conflicts[0], selfPersonName)}
                 </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  {saveCollisionExplanation(conflicts[0])}
+                  {saveCollisionExplanation()}
                 </p>
               </div>
             ) : (
@@ -102,7 +102,7 @@ export function SaveCollisionModal({
                       {saveCollisionLine(c, selfPersonName)}
                     </p>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      {saveCollisionExplanation(c)}
+                      {saveCollisionExplanation()}
                     </p>
                   </li>
                 ))}

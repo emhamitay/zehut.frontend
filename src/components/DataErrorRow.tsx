@@ -56,7 +56,7 @@ export function DataErrorRow({
     <div
       className="flex items-start gap-3 rounded-lg border border-red-200/80 bg-red-50/70 px-3.5 py-3 dark:border-red-900/40 dark:bg-red-950/20"
       data-data-error-row
-      data-error-type={alert.errorType}
+      data-error-kind={alert.kind}
     >
       <WarningTriangle className="mt-0.5 size-4 shrink-0 text-red-500" />
 

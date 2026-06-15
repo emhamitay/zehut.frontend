@@ -1,28 +1,26 @@
-import type { Alert, ConflictDetail, DataErrorType } from './api'
-import { DATA_ERROR_TYPE_LABELS } from './alert-labels'
+import type { Alert, ConflictDetail } from './api'
+import { DATA_ERROR_LABEL } from './alert-labels'
 
 // Hebrew copy for the שגיאת נתונים (data error) UX. One place, one set of
 // phrases — everywhere the user reads about a collision they read it
 // through this module.
 //
-// There are exactly two real situations: two citizens sharing a national
-// ID, and two citizens sharing a phone. So there are exactly two
-// messages, each naming BOTH people and stating the real-world reason.
+// There is exactly one real situation now: two citizens sharing a phone.
+// So there is one message, naming BOTH people and stating the real-world
+// reason.
 
 export const DATA_ERROR_HEADER = 'שגיאות נתונים'
 export const DATA_ERROR_EMPTY = 'אין שגיאות נתונים פתוחות.'
 export const EDIT_ACTION_LABEL = 'ערוך'
 export const SAVE_MODAL_CLOSE_LABEL = 'הבנתי, אחזור לתיקון'
 
-export type CollidingField = 'nationalId' | 'phone'
+// Only phones bear a uniqueness constraint now, so the only field a data
+// error ever points at is the phone.
+export type CollidingField = 'phone'
 
 // Citizen-detail anchor for the data-errors section. CitizensSearch
 // links to `#data-errors` when the user clicks a hit's badge.
 export const DATA_ERROR_ANCHOR = 'data-errors'
-
-export function fieldOfErrorType(errorType: DataErrorType): CollidingField {
-  return errorType === 'id_data_error' ? 'nationalId' : 'phone'
-}
 
 export function describeOtherSide(other: { fullname: string | null }): string {
   return other.fullname?.trim() || 'אדם ללא שם'
@@ -35,33 +33,23 @@ export function headline(
   self: string | null,
   other: string | null,
   value: string,
-  errorType: DataErrorType,
 ): string {
   const a = describeOtherSide({ fullname: self })
   const b = describeOtherSide({ fullname: other })
-  if (errorType === 'id_data_error') {
-    return `אותה תעודת זהות (${value}) רשומה אצל ${a} ואצל ${b}.`
-  }
   return `אותו מספר טלפון (${value}) רשום אצל ${a} ואצל ${b}.`
 }
 
-// The "why", one per error type.
-const EXPLANATIONS: Record<DataErrorType, string> = {
-  id_data_error:
-    'לאדם אחד יש תעודת זהות אחת — סביר ששם אחד הוקלד בטעות. בדקו ותקנו.',
-  phone_data_error:
-    'שני אנשים שונים לא אמורים לחלוק מספר טלפון — סביר שאחד המספרים הוקלד בטעות. בדקו ותקנו.',
-}
+const EXPLANATION =
+  'שני אנשים שונים לא אמורים לחלוק מספר טלפון — סביר שאחד המספרים הוקלד בטעות. בדקו ותקנו.'
 
-export function dataErrorExplanation(errorType: DataErrorType): string {
-  return EXPLANATIONS[errorType]
+export function dataErrorExplanation(): string {
+  return EXPLANATION
 }
 
 // The "other side" of a data error: always a live citizen now (both rows
 // of a collision exist as their own records).
 export type OtherSide = {
   fullname: string | null
-  nationalId: string | null
   phones: string[]
   personId: string | null
 }
@@ -70,7 +58,6 @@ export function resolveOtherSide(alert: Alert): OtherSide {
   const rp = alert.relatedPerson
   return {
     fullname: rp?.fullname ?? null,
-    nationalId: rp?.nationalId ?? null,
     phones: rp?.phones ?? [],
     personId: rp?.id ?? null,
   }
@@ -79,10 +66,7 @@ export function resolveOtherSide(alert: Alert): OtherSide {
 function collidingValueOf(alert: Alert): string {
   if (alert.collidingValue) return alert.collidingValue
   const other = resolveOtherSide(alert)
-  return (
-    (alert.errorType === 'id_data_error' ? other.nationalId : other.phones[0]) ??
-    '—'
-  )
+  return other.phones[0] ?? '—'
 }
 
 // Everything a DataErrorRow needs to render, derived once from the alert.
@@ -102,9 +86,9 @@ export function describeDataError(
   const otherName = describeOtherSide({ fullname: other.fullname })
   const value = collidingValueOf(alert)
   return {
-    label: DATA_ERROR_TYPE_LABELS[alert.errorType],
-    headline: headline(selfPersonName, other.fullname, value, alert.errorType),
-    explanation: dataErrorExplanation(alert.errorType),
+    label: DATA_ERROR_LABEL,
+    headline: headline(selfPersonName, other.fullname, value),
+    explanation: EXPLANATION,
     other,
     otherName,
   }
@@ -120,38 +104,23 @@ export function saveCollisionLine(
   detail: ConflictDetail,
   selfPersonName: string | null,
 ): string {
-  const errorType = errorTypeOf(detail)
-  const value =
-    detail.collidingValue ??
-    (errorType === 'phone_data_error'
-      ? detail.otherPerson.phones[0]
-      : detail.otherPerson.nationalId) ??
-    '—'
-  return headline(selfPersonName, detail.otherPerson.fullname, value, errorType)
+  const value = detail.collidingValue ?? detail.otherPerson.phones[0] ?? '—'
+  return headline(selfPersonName, detail.otherPerson.fullname, value)
 }
 
-export function saveCollisionExplanation(detail: ConflictDetail): string {
-  return `${dataErrorExplanation(errorTypeOf(detail))} אנא בדקו את הערך שהוקלד ותקנו אותו כדי לשמור.`
-}
-
-// The backend's AlertKind already classifies a conflict into "this is an
-// ID issue" vs "this is a phone issue". Mirror that classification here.
-function errorTypeOf(detail: ConflictDetail): DataErrorType {
-  return detail.kind === 'name_mismatch_on_id' ||
-    detail.kind === 'name_phone_mismatch_on_id'
-    ? 'id_data_error'
-    : 'phone_data_error'
+export function saveCollisionExplanation(): string {
+  return `${EXPLANATION} אנא בדקו את הערך שהוקלד ותקנו אותו כדי לשמור.`
 }
 
 // Used to focus / highlight the offending field after the user dismisses
-// the save-collision modal.
-export function fieldsToHighlight(detail: ConflictDetail): CollidingField[] {
-  return errorTypeOf(detail) === 'phone_data_error' ? ['phone'] : ['nationalId']
+// the save-collision modal. Always the phone now.
+export function fieldsToHighlight(): CollidingField[] {
+  return ['phone']
 }
 
 // ─── Inline-on-field note (citizen edit form) ────────────────────────────────
 
-// What to show on the form's colliding field, inline next to the input.
+// What to show on the form's colliding phone, inline next to the input.
 // Uses the server-supplied `collidingValue` so the inline note points at
 // the actual offending value, not a guess like `relatedPerson.phones[0]`.
 export function inlineFieldNote(alert: Alert): string {

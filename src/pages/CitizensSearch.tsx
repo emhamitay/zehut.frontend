@@ -6,7 +6,6 @@ import { searchPersons, type SearchBy, type SearchHit } from '../lib/api'
 
 const BY_OPTIONS: { value: SearchBy; label: string }[] = [
   { value: 'auto', label: 'אוטומטי' },
-  { value: 'id', label: 'תעודת זהות' },
   { value: 'phone', label: 'טלפון' },
   { value: 'name', label: 'שם' },
 ]
@@ -74,7 +73,7 @@ export default function CitizensSearch() {
                 id="q"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="תעודת זהות / טלפון / שם"
+                placeholder="טלפון / שם"
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring"
               />
             </div>
@@ -185,16 +184,9 @@ export default function CitizensSearch() {
                             )}
                           </div>
                           <div className="mt-0.5 text-xs text-slate-500">
-                            {[
-                              h.person.nationalId
-                                ? `ת"ז: ${h.person.nationalId}`
-                                : null,
-                              h.person.phones.length > 0
-                                ? `טלפון: ${h.person.phones.join(', ')}`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                            {h.person.phones.length > 0
+                              ? `טלפון: ${h.person.phones.join(', ')}`
+                              : 'אין טלפון'}
                           </div>
                         </Link>
                       </div>
