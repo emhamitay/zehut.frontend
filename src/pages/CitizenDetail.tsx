@@ -26,7 +26,6 @@ import {
 } from '../lib/data-error-copy'
 
 const FIELD_LABELS: Record<PersonAuditField, string> = {
-  nationalId: 'תעודת זהות',
   fullname: 'שם מלא',
   phone_added: 'טלפון נוסף',
   phone_removed: 'טלפון הוסר',
@@ -55,7 +54,6 @@ export default function CitizenDetail() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
 
-  const [nationalId, setNationalId] = useState('')
   const [fullname, setFullname] = useState('')
   const [phoneRows, setPhoneRows] = useState<PhoneRow[]>([])
   const [reason, setReason] = useState('')
@@ -86,7 +84,6 @@ export default function CitizenDetail() {
       setPerson(result.person)
       setOpenAlerts(result.openAlerts)
       setContactPage(result.contactPage)
-      setNationalId(result.person.nationalId ?? '')
       setFullname(result.person.fullname ?? '')
       setPhoneRows(
         result.person.phones.map((raw) => ({
@@ -152,10 +149,6 @@ export default function CitizenDetail() {
     }
 
     const input: Parameters<typeof updatePerson>[1] = {}
-    const trimmedNationalId = nationalId.trim()
-    const newNationalId = trimmedNationalId === '' ? null : trimmedNationalId
-    if (newNationalId !== person.nationalId) input.nationalId = newNationalId
-
     const trimmedFullname = fullname.trim()
     const newFullname = trimmedFullname === '' ? null : trimmedFullname
     if (newFullname !== person.fullname) input.fullname = newFullname
@@ -207,12 +200,9 @@ export default function CitizenDetail() {
     const dedup = Array.from(new Set(fields))
     setHighlightedFields(dedup)
     setConflicts(null)
-    // Focus the first offending field if it's the ID input.
+    // Focus the first offending phone input.
     requestAnimationFrame(() => {
-      const first = dedup[0]
-      if (first === 'nationalId') {
-        document.getElementById('nationalId')?.focus()
-      } else if (first === 'phone') {
+      if (dedup[0] === 'phone') {
         const firstPhone = document.querySelector<HTMLInputElement>(
           '[data-phone-input]',
         )
@@ -234,8 +224,7 @@ export default function CitizenDetail() {
       {}
     if (!person) return out
     for (const a of openAlerts) {
-      const field: CollidingField =
-        a.errorType === 'id_data_error' ? 'nationalId' : 'phone'
+      const field: CollidingField = 'phone'
       if (out[field]) continue
       out[field] = { alert: a, note: inlineFieldNote(a) }
     }
@@ -312,12 +301,9 @@ export default function CitizenDetail() {
         <div className="rounded-lg border border-border/70 bg-card/50 p-4">
           <div className="text-lg font-semibold">{person.fullname || '—'}</div>
           <div className="mt-1 text-xs text-slate-500">
-            {[
-              person.nationalId ? `ת"ז: ${person.nationalId}` : null,
-              person.phones.length > 0 ? `טלפון: ${person.phones.join(', ')}` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            {person.phones.length > 0
+              ? `טלפון: ${person.phones.join(', ')}`
+              : 'אין טלפון'}
           </div>
         </div>
 
@@ -373,37 +359,16 @@ export default function CitizenDetail() {
           onSubmit={onSubmit}
           className="space-y-4 rounded-lg border border-border/70 bg-card/50 p-4"
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label htmlFor="nationalId" className="text-sm font-medium">
-                תעודת זהות
-              </label>
-              <input
-                id="nationalId"
-                value={nationalId}
-                onChange={(e) => {
-                  setNationalId(e.target.value)
-                  clearHighlight('nationalId')
-                }}
-                className={`w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring ${fieldStateClass('nationalId')}`}
-              />
-              {inlineNoteByField.nationalId && (
-                <p className="text-xs font-medium text-red-700 dark:text-red-300">
-                  {inlineNoteByField.nationalId.note}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="fullname" className="text-sm font-medium">
-                שם מלא
-              </label>
-              <input
-                id="fullname"
-                value={fullname}
-                onChange={(e) => setFullname(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring"
-              />
-            </div>
+          <div className="space-y-1">
+            <label htmlFor="fullname" className="text-sm font-medium">
+              שם מלא
+            </label>
+            <input
+              id="fullname"
+              value={fullname}
+              onChange={(e) => setFullname(e.target.value)}
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+            />
           </div>
 
           <div className="space-y-2">
@@ -621,12 +586,10 @@ function renderMergedSummary(raw: string | null): string {
   try {
     const parsed = JSON.parse(raw) as {
       fullname?: string | null
-      nationalId?: string | null
       phones?: string[]
     }
     return [
       parsed.fullname,
-      parsed.nationalId ? `ת"ז: ${parsed.nationalId}` : null,
       parsed.phones && parsed.phones.length > 0
         ? `טלפון: ${parsed.phones.join(', ')}`
         : null,

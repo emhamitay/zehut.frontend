@@ -129,4 +129,4 @@ src/
 
 This repository contains no personal data. All screenshots and demos use synthetic records, and the API base URL is supplied via environment variables.
 
-If the upload flow is configured to send files through a remote AI service, the UI shows a privacy warning banner and real national ID numbers should not be uploaded.
+If the upload flow is configured to send files through a remote AI service, the UI shows a privacy warning banner and real personal data (names and phone numbers) should not be uploaded.

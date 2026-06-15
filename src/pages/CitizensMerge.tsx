@@ -15,13 +15,10 @@ export default function CitizensMerge() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
 
-  const [resolvedId, setResolvedId] = useState<'survivor' | 'victim' | 'new'>('survivor')
-  const [customId, setCustomId] = useState('')
   const [resolvedName, setResolvedName] = useState<'survivor' | 'victim' | 'new'>('survivor')
   const [customName, setCustomName] = useState('')
   const [phonesToKeep, setPhonesToKeep] = useState<string[]>([])
   const [reason, setReason] = useState('')
-  const [confirmDifferentIds, setConfirmDifferentIds] = useState(false)
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +40,6 @@ export default function CitizensMerge() {
         }
         setSurvivor(s.person)
         setVictim(v.person)
-        setResolvedId('survivor')
         setResolvedName('survivor')
         const union = new Set([...s.person.phones, ...v.person.phones])
         setPhonesToKeep(Array.from(union).sort())
@@ -75,11 +71,6 @@ export default function CitizensMerge() {
     )
   }
 
-  const differentIds =
-    survivor.nationalId &&
-    victim.nationalId &&
-    survivor.nationalId !== victim.nationalId
-
   function togglePhone(raw: string) {
     setPhonesToKeep((curr) =>
       curr.includes(raw) ? curr.filter((p) => p !== raw) : [...curr, raw],
@@ -90,13 +81,6 @@ export default function CitizensMerge() {
     e.preventDefault()
     setError(null)
     setBusy(true)
-
-    const id =
-      resolvedId === 'survivor'
-        ? survivor!.nationalId ?? null
-        : resolvedId === 'victim'
-          ? victim!.nationalId ?? null
-          : customId.trim() || null
 
     const name =
       resolvedName === 'survivor'
@@ -109,17 +93,14 @@ export default function CitizensMerge() {
       const result = await mergePersons({
         survivorId: survivor!.id,
         victimId: victim!.id,
-        resolved: { nationalId: id, fullname: name },
+        resolved: { fullname: name },
         phonesToKeep,
         reason: reason.trim(),
-        confirmDifferentIds,
       })
 
       if (!result.ok) {
         if (result.error === 'missing_reason') {
           setError('חובה להזין סיבה למיזוג')
-        } else if (result.error === 'confirm_required') {
-          setError('יש לאשר שתעודות הזהות שונות')
         } else {
           setError(result.error)
         }
@@ -146,9 +127,6 @@ export default function CitizensMerge() {
               <div className="mb-2 text-sm font-bold text-sky-800">שורד</div>
               <div className="text-lg font-semibold">{survivor.fullname || '—'}</div>
               <div className="mt-0.5 text-xs text-slate-600">
-                {survivor.nationalId ? `ת"ז: ${survivor.nationalId}` : '—'}
-              </div>
-              <div className="mt-0.5 text-xs text-slate-600">
                 טלפונים: {survivor.phones.length > 0 ? survivor.phones.join(', ') : '—'}
               </div>
             </div>
@@ -158,50 +136,8 @@ export default function CitizensMerge() {
               <div className="mb-2 text-sm font-bold text-amber-800">מועמד למחיקה</div>
               <div className="text-lg font-semibold">{victim.fullname || '—'}</div>
               <div className="mt-0.5 text-xs text-slate-600">
-                {victim.nationalId ? `ת"ז: ${victim.nationalId}` : '—'}
-              </div>
-              <div className="mt-0.5 text-xs text-slate-600">
                 טלפונים: {victim.phones.length > 0 ? victim.phones.join(', ') : '—'}
               </div>
-            </div>
-          </div>
-
-          {/* Resolve ID */}
-          <div className="space-y-2 rounded-lg border border-border/70 bg-card/50 p-4">
-            <div className="text-sm font-medium">תעודת זהות בסופי המיזוג</div>
-            <div className="space-y-1.5">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  checked={resolvedId === 'survivor'}
-                  onChange={() => setResolvedId('survivor')}
-                />
-                מהשורד: {survivor.nationalId || 'אין'}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  checked={resolvedId === 'victim'}
-                  onChange={() => setResolvedId('victim')}
-                />
-                מהמועמד: {victim.nationalId || 'אין'}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  checked={resolvedId === 'new'}
-                  onChange={() => setResolvedId('new')}
-                />
-                ערך חדש:
-              </label>
-              {resolvedId === 'new' && (
-                <input
-                  value={customId}
-                  onChange={(e) => setCustomId(e.target.value)}
-                  placeholder="תעודת זהות חדשה"
-                  className="ml-5 rounded-md border border-border bg-background px-2 py-1 text-sm"
-                />
-              )}
             </div>
           </div>
 
@@ -282,26 +218,6 @@ export default function CitizensMerge() {
             />
           </div>
 
-          {/* Confirm different IDs */}
-          {differentIds && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={confirmDifferentIds}
-                  onChange={(e) => setConfirmDifferentIds(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  אני מאשר/ת — תעודות הזהות שונות אך זה אותו אדם
-                  <div className="mt-1 text-xs text-amber-700">
-                    שורד: {survivor.nationalId} | מועמד: {victim.nationalId}
-                  </div>
-                </span>
-              </label>
-            </div>
-          )}
-
           {error && (
             <div role="alert" className="text-sm text-destructive">
               {error}
@@ -345,12 +261,7 @@ export default function CitizensMerge() {
             {!pendingSubmit && (
               <Button
                 type="button"
-                disabled={
-                  busy ||
-                  !reason.trim() ||
-                  (differentIds && !confirmDifferentIds) ||
-                  phonesToKeep.length === 0
-                }
+                disabled={busy || !reason.trim() || phonesToKeep.length === 0}
                 onClick={() => setPendingSubmit(true)}
               >
                 מיזוג

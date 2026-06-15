@@ -8,14 +8,11 @@ import type { Contact } from '@/lib/api'
 const FULLNAME_KEYWORDS = ['שם', 'שם מלא', 'fullname', 'name', 'שם מלא פרטי']
 const FIRSTNAME_KEYWORDS = ['שם פרטי', 'פרטי', 'first name', 'firstname', 'fname']
 const LASTNAME_KEYWORDS = ['שם משפחה', 'משפחה', 'last name', 'lastname', 'lname']
-const ID_KEYWORDS = [
-  'תז', 'ת.ז', 'ת״ז', 'תעודת זהות', 'id', 'מזהה', 'tz', 'מספר זהות',
-]
 const PHONE_KEYWORDS = [
   'טלפון', 'נייד', 'phone', 'mobile', 'cell', 'פלאפון', 'tel', 'טל', 'סלולר',
 ]
 
-type ColumnRole = 'fullname' | 'firstname' | 'lastname' | 'id' | 'phone' | 'unknown'
+type ColumnRole = 'fullname' | 'firstname' | 'lastname' | 'phone' | 'unknown'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -26,12 +23,12 @@ function normalizeKey(s: string): string {
   return s
     .toLowerCase()
     .trim()
-    .replace(/[.\u05f4\u05f3"':]/g, '') // strip dots, Hebrew geresh/gershayim, quotes, colons
+    .replace(/[.״׳"':]/g, '') // strip dots, Hebrew geresh/gershayim, quotes, colons
     .replace(/\s+/g, ' ')
 }
 
 // Minimum chars a keyword must have to be used in substring (contains) matching.
-// Prevents short keys like "id", "tz", "טל" from causing false positives.
+// Prevents short keys like "טל" from causing false positives.
 const MIN_CONTAINS_LEN = 3
 
 /**
@@ -47,7 +44,6 @@ function detectRole(cell: string): ColumnRole {
   if (FIRSTNAME_KEYWORDS.some(k => normalizeKey(k) === n)) return 'firstname'
   if (LASTNAME_KEYWORDS.some(k => normalizeKey(k) === n)) return 'lastname'
   if (FULLNAME_KEYWORDS.some(k => normalizeKey(k) === n)) return 'fullname'
-  if (ID_KEYWORDS.some(k => normalizeKey(k) === n)) return 'id'
   if (PHONE_KEYWORDS.some(k => normalizeKey(k) === n)) return 'phone'
 
   // Contains match — for headers like "מספר נייד", "מס' טלפון"
@@ -56,7 +52,6 @@ function detectRole(cell: string): ColumnRole {
   if (contains(FIRSTNAME_KEYWORDS)) return 'firstname'
   if (contains(LASTNAME_KEYWORDS)) return 'lastname'
   if (contains(FULLNAME_KEYWORDS)) return 'fullname'
-  if (contains(ID_KEYWORDS)) return 'id'
   if (contains(PHONE_KEYWORDS)) return 'phone'
 
   return 'unknown'
@@ -64,19 +59,10 @@ function detectRole(cell: string): ColumnRole {
 
 /** Strip formatting chars then validate Israeli mobile number */
 export function normalizePhone(raw: string): string | null {
-  let s = raw.replace(/[\s\-.()\u00a0]/g, '')
+  let s = raw.replace(/[\s\-.()]/g, '')
   // Excel may strip leading zero from number-formatted cells: 521234567 → 0521234567
   if (/^5\d{8}$/.test(s)) s = '0' + s
   if (/^05\d{8}$/.test(s)) return s
-  return null
-}
-
-/** Returns 9-digit string or null */
-export function normalizeId(raw: string): string | null {
-  const s = raw.replace(/[\s-]/g, '')
-  if (/^\d{9}$/.test(s)) return s
-  // Leading zero may have been stripped by Excel number formatting
-  if (/^\d{8}$/.test(s)) return '0' + s
   return null
 }
 
@@ -88,17 +74,17 @@ function isLikelyHeaderRow(row: string[]): boolean {
   const matchedCount = nonEmpty.filter(c => detectRole(c) !== 'unknown').length
   if (matchedCount === 0) return false
 
-  // If any cell in this row looks like real data (a valid phone or an 8-9 digit ID)
-  // then it's a data row, not a header row
+  // If any cell in this row looks like a real phone number then it's a data
+  // row, not a header row.
   const hasDataValues = nonEmpty.some(c => {
     const stripped = c.replace(/[\s-]/g, '')
-    return /^05\d{8}$/.test(stripped) || /^5\d{8}$/.test(stripped) || /^\d{8,9}$/.test(stripped)
+    return /^05\d{8}$/.test(stripped) || /^5\d{8}$/.test(stripped)
   })
   return !hasDataValues
 }
 
 function containsLetters(val: string): boolean {
-  return /[a-zA-Z\u0590-\u05FF]/.test(val)
+  return /[a-zA-Z֐-׿]/.test(val)
 }
 
 function isSingleWord(val: string): boolean {
@@ -153,15 +139,13 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
     const fullnameCols = roles.flatMap((r, i) => r === 'fullname' ? [i] : [])
     const firstnameCols = roles.flatMap((r, i) => r === 'firstname' ? [i] : [])
     const lastnameCols = roles.flatMap((r, i) => r === 'lastname' ? [i] : [])
-    const idCols = roles.flatMap((r, i) => r === 'id' ? [i] : [])
     const phoneCols = roles.flatMap((r, i) => r === 'phone' ? [i] : [])
 
     const hasAny =
       fullnameCols.length > 0 ||
       firstnameCols.length > 0 ||
       lastnameCols.length > 0 ||
-      phoneCols.length > 0 ||
-      idCols.length > 0
+      phoneCols.length > 0
 
     if (!hasAny) return null
 
@@ -177,13 +161,6 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
           fullname = [first, last].filter(Boolean).join(' ') || null
         }
 
-        // ID
-        let id: string | null = null
-        if (idCols.length > 0) {
-          const raw = (row[idCols[0]] ?? '').trim()
-          id = raw ? normalizeId(raw) : null
-        }
-
         // Phones — collect from all phone columns, dedup within the row
         const phone: string[] = []
         const seen = new Set<string>()
@@ -195,9 +172,9 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
           }
         }
 
-        return { id, fullname, phone }
+        return { fullname, phone }
       })
-      .filter(c => c.fullname !== null || c.id !== null || c.phone.length > 0)
+      .filter(c => c.fullname !== null || c.phone.length > 0)
   }
 
   // -------------------------------------------------------------------------
@@ -216,10 +193,9 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
   }
 
   // Score each column
-  type Scores = { phone: number; id: number; name: number }
+  type Scores = { phone: number; name: number }
   const scores: Scores[] = Array.from({ length: colCount }, () => ({
     phone: 0,
-    id: 0,
     name: 0,
   }))
 
@@ -229,9 +205,6 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
         scores[ci].phone += 2
         continue
       }
-      const stripped = val.replace(/[\s-]/g, '')
-      if (/^\d{9}$/.test(stripped)) { scores[ci].id += 2; continue }
-      if (/^\d{8}$/.test(stripped)) { scores[ci].id += 1; continue }
       if (containsLetters(val)) {
         scores[ci].name += 1
       }
@@ -243,17 +216,14 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
   }
 
   // Assign a dominant role to each column
-  const assignedRoles: ('phone' | 'id' | 'name' | 'unknown')[] = scores.map(s => {
-    const max = Math.max(s.phone, s.id, s.name)
+  const assignedRoles: ('phone' | 'name' | 'unknown')[] = scores.map(s => {
+    const max = Math.max(s.phone, s.name)
     if (max === 0) return 'unknown'
-    if (s.phone >= s.id && s.phone >= s.name) return 'phone'
-    if (s.id >= s.name) return 'id'
-    return 'name'
+    return s.phone >= s.name ? 'phone' : 'name'
   })
 
   const nameCols = assignedRoles.flatMap((r, i) => r === 'name' ? [i] : [])
   const sniffPhoneCols = assignedRoles.flatMap((r, i) => r === 'phone' ? [i] : [])
-  const sniffIdCols = assignedRoles.flatMap((r, i) => r === 'id' ? [i] : [])
 
   // 2+ name columns where any has multi-word values → can't distinguish name
   // from address / notes → fall back to OpenRouter
@@ -265,7 +235,7 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
     // Both are single-word columns → treat as first + last name
   }
 
-  if (nameCols.length === 0 && sniffPhoneCols.length === 0 && sniffIdCols.length === 0) {
+  if (nameCols.length === 0 && sniffPhoneCols.length === 0) {
     return null
   }
 
@@ -283,12 +253,6 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
         fullname = (row[firstNameColIndex] ?? '').trim() || null
       }
 
-      let id: string | null = null
-      if (sniffIdCols.length > 0) {
-        const raw = (row[sniffIdCols[0]] ?? '').trim()
-        id = raw ? normalizeId(raw) : null
-      }
-
       const phone: string[] = []
       const seen = new Set<string>()
       for (const ci of sniffPhoneCols) {
@@ -299,9 +263,9 @@ export function tryParseExcelClientSide(sheet: XLSX.WorkSheet): Contact[] | null
         }
       }
 
-      return { id, fullname, phone }
+      return { fullname, phone }
     })
-    .filter(c => c.fullname !== null || c.id !== null || c.phone.length > 0)
+    .filter(c => c.fullname !== null || c.phone.length > 0)
 }
 
 /**
@@ -321,12 +285,11 @@ export function shouldFallbackToAiAfterClientParse(contacts: Contact[]): boolean
     contacts.filter(c => c.phone.length === 0).length / contacts.length
   if (phonelessRatio > 0.5) return true
 
-  // If more than half the contacts have neither a name nor an id, the name
-  // column was likely missed — fall back to AI.
+  // If more than half the contacts have no name, the name column was likely
+  // missed — fall back to AI.
   const namelessRatio =
-    contacts.filter(c => !c.fullname && !c.id).length / contacts.length
+    contacts.filter(c => !c.fullname).length / contacts.length
   if (namelessRatio > 0.5) return true
 
   return false
 }
-

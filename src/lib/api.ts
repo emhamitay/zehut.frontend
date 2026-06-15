@@ -1,12 +1,10 @@
 export type Contact = {
-  id: string | null
   fullname: string | null
   phone: string[]
 }
 
 export type PersonWithPhones = {
   id: string
-  nationalId: string | null
   fullname: string | null
   sourceFile: string | null
   createdAt: string
@@ -14,35 +12,25 @@ export type PersonWithPhones = {
   phones: string[]
 }
 
-export type AlertKind =
-  | 'name_mismatch_on_id'
-  | 'name_phone_mismatch_on_id'
-  | 'id_mismatch_name_phone_match'
-  | 'id_name_mismatch_on_phone'
-  | 'cross_person_mismatch'
-  | 'phone_match_name_differs_no_id'
+export type AlertKind = 'cross_person_mismatch' | 'phone_match_name_differs'
 
-export type DataErrorType = 'id_data_error' | 'phone_data_error'
-
-export type MismatchedField = 'id' | 'name' | 'phone'
+export type MismatchedField = 'name' | 'phone'
 
 export type Alert = {
   id: string
   kind: AlertKind
-  errorType: DataErrorType
   personId: string
   relatedPersonId: string | null
   details: {
-    matchedOn: 'id' | 'name' | 'phone'
+    matchedOn: 'name' | 'phone'
     mismatchedFields: MismatchedField[]
     incoming: Contact
   }
   sourceFile: string | null
   createdAt: string
   relatedPerson: PersonWithPhones | null
-  // The actual value that triggered the collision — the shared
-  // nationalId for an ID error, or the specific shared phone for a
-  // phone error. Server-computed; the UI renders it verbatim.
+  // The specific shared phone that triggered the collision. Server-computed;
+  // the UI renders it verbatim.
   collidingValue: string | null
 }
 
@@ -207,7 +195,6 @@ export async function deleteUser(id: string): Promise<void> {
 
 export type CrossPageWarning = {
   otherPersonId: string
-  otherNationalId: string | null
   otherFullname: string | null
   otherPageId: string
   otherPageNumber: number
@@ -217,7 +204,6 @@ export type CrossPageWarning = {
 
 export type ContactPageEntry = {
   personId: string
-  nationalId: string | null
   fullname: string | null
   phones: string[]
   pairGroupId: string | null
@@ -275,7 +261,7 @@ export async function getContactPage(id: string): Promise<ContactPage> {
 
 // ─── Citizens: search, detail, update, history, merge ────────────────────────
 
-export type SearchBy = 'auto' | 'id' | 'phone' | 'name'
+export type SearchBy = 'auto' | 'phone' | 'name'
 
 export type SearchHit = {
   person: PersonWithPhones
@@ -291,26 +277,23 @@ export type ConflictDetail = {
   kind: AlertKind
   otherPerson: {
     id: string
-    nationalId: string | null
     fullname: string | null
     phones: string[]
   }
   mismatchedFields: MismatchedField[]
-  // The exact value the user tried to save that collides with
-  // otherPerson. Use this directly in error copy; do not pick from
-  // otherPerson.phones[0] etc., which may be unrelated to the collision.
+  // The exact phone the user tried to save that collides with otherPerson.
+  // Use this directly in error copy; do not pick from otherPerson.phones[0]
+  // etc., which may be unrelated to the collision.
   collidingValue: string | null
 }
 
 export type UpdatePersonInput = {
-  nationalId?: string | null
   fullname?: string | null
   phones?: { add?: string[]; remove?: string[] }
   reason?: string | null
 }
 
 export type PersonAuditField =
-  | 'nationalId'
   | 'fullname'
   | 'phone_added'
   | 'phone_removed'
@@ -353,19 +336,17 @@ export type MergePersonsInput = {
   survivorId: string
   victimId: string
   resolved: {
-    nationalId: string | null
     fullname: string | null
   }
   phonesToKeep: string[]
   reason: string
-  confirmDifferentIds: boolean
 }
 
 export type MergePersonsResult =
   | { ok: true; person: PersonWithPhones; audit: PersonAuditRow[] }
   | {
       ok: false
-      error: 'not_found' | 'confirm_required' | 'missing_reason' | 'same_person'
+      error: 'not_found' | 'missing_reason' | 'same_person'
       reason?: string
     }
 

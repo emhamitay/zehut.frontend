@@ -102,25 +102,6 @@ describe('header keyword variants', () => {
     expect(result![0].phone).toEqual(['0521234567'])
   })
 
-  it('recognises "ת.ז" as id', () => {
-    const ws = sheet([['שם מלא', 'ת.ז', 'טלפון'], ['ישראל כהן', '123456789', '0521234567']])
-    const result = tryParseExcelClientSide(ws)
-    expect(result).not.toBeNull()
-    expect(result![0].id).toBe('123456789')
-  })
-
-  it('recognises "תז" (no dot) as id', () => {
-    const ws = sheet([['שם מלא', 'תז', 'טלפון'], ['ישראל כהן', '123456789', '0521234567']])
-    const result = tryParseExcelClientSide(ws)
-    expect(result![0].id).toBe('123456789')
-  })
-
-  it('recognises "תעודת זהות" as id', () => {
-    const ws = sheet([['שם מלא', 'תעודת זהות', 'טלפון'], ['ישראל כהן', '123456789', '0521234567']])
-    const result = tryParseExcelClientSide(ws)
-    expect(result![0].id).toBe('123456789')
-  })
-
   it('header contains known keyword as a substring — e.g. "מספר נייד"', () => {
     const ws = sheet([['שם מלא', 'מספר נייד'], ['ישראל כהן', '0521234567']])
     const result = tryParseExcelClientSide(ws)
@@ -180,30 +161,19 @@ describe('split name columns — path A', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Missing ID → null (not a fallback trigger)
+// An unrecognized extra column is ignored, not mistaken for a phone
 // ---------------------------------------------------------------------------
 
-describe('missing id', () => {
-  it('id is null when no id column present', () => {
-    const ws = sheet([['שם מלא', 'טלפון'], ['ישראל כהן', '0521234567']])
-    const result = tryParseExcelClientSide(ws)
-    expect(result).not.toBeNull()
-    expect(result![0].id).toBeNull()
-  })
-
-  it('id is null when id column is empty for a row', () => {
+describe('extra non-phone column', () => {
+  it('ignores an unrecognized "ת.ז"-style column and still extracts name + phone', () => {
     const ws = sheet([
       ['שם מלא', 'ת.ז', 'טלפון'],
-      ['ישראל כהן', '', '0521234567'],
+      ['ישראל כהן', '123456789', '0521234567'],
     ])
     const result = tryParseExcelClientSide(ws)
-    expect(result![0].id).toBeNull()
-  })
-
-  it('id padded from 8 to 9 digits', () => {
-    const ws = sheet([['שם מלא', 'ת.ז', 'טלפון'], ['ישראל כהן', '12345678', '0521234567']])
-    const result = tryParseExcelClientSide(ws)
-    expect(result![0].id).toBe('012345678')
+    expect(result).not.toBeNull()
+    expect(result![0].fullname).toBe('ישראל כהן')
+    expect(result![0].phone).toEqual(['0521234567'])
   })
 })
 
@@ -274,18 +244,6 @@ describe('content sniffing — no headers', () => {
     ])
     const result = tryParseExcelClientSide(ws)
     expect(result).not.toBeNull()
-    expect(result![0].fullname).toBe('ישראל כהן')
-    expect(result![0].phone).toEqual(['0521234567'])
-  })
-
-  it('detects id, phone and name columns', () => {
-    const ws = sheet([
-      ['123456789', 'ישראל כהן', '0521234567'],
-      ['987654321', 'שרה לוי', '0541234567'],
-    ])
-    const result = tryParseExcelClientSide(ws)
-    expect(result).not.toBeNull()
-    expect(result![0].id).toBe('123456789')
     expect(result![0].fullname).toBe('ישראל כהן')
     expect(result![0].phone).toEqual(['0521234567'])
   })
@@ -367,8 +325,8 @@ describe('shouldFallbackToAiAfterClientParse', () => {
   it('returns true when no phones were parsed', () => {
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: '123456789', fullname: 'ישראל כהן', phone: [] },
-        { id: null, fullname: 'שרה לוי', phone: [] },
+        { fullname: 'ישראל כהן', phone: [] },
+        { fullname: 'שרה לוי', phone: [] },
       ])
     ).toBe(true)
   })
@@ -376,8 +334,8 @@ describe('shouldFallbackToAiAfterClientParse', () => {
   it('returns false when at least one phone exists', () => {
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: '123456789', fullname: 'ישראל כהן', phone: ['0521234567'] },
-        { id: null, fullname: 'שרה לוי', phone: [] },
+        { fullname: 'ישראל כהן', phone: ['0521234567'] },
+        { fullname: 'שרה לוי', phone: [] },
       ])
     ).toBe(false)
   })
@@ -386,20 +344,20 @@ describe('shouldFallbackToAiAfterClientParse', () => {
     // 2 of 3 phoneless → phone column likely misidentified
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: null, fullname: 'ישראל כהן', phone: ['0521234567'] },
-        { id: null, fullname: 'שרה לוי', phone: [] },
-        { id: null, fullname: 'דוד מזרחי', phone: [] },
+        { fullname: 'ישראל כהן', phone: ['0521234567'] },
+        { fullname: 'שרה לוי', phone: [] },
+        { fullname: 'דוד מזרחי', phone: [] },
       ])
     ).toBe(true)
   })
 
-  it('returns true when more than half the contacts have no name and no id', () => {
-    // 2 of 3 have neither name nor id → name column likely missed
+  it('returns true when more than half the contacts have no name', () => {
+    // 2 of 3 have no name → name column likely missed
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: null, fullname: 'ישראל כהן', phone: ['0521234567'] },
-        { id: null, fullname: null, phone: ['0541234567'] },
-        { id: null, fullname: null, phone: ['0531234567'] },
+        { fullname: 'ישראל כהן', phone: ['0521234567'] },
+        { fullname: null, phone: ['0541234567'] },
+        { fullname: null, phone: ['0531234567'] },
       ])
     ).toBe(true)
   })
@@ -410,8 +368,8 @@ describe('shouldFallbackToAiAfterClientParse', () => {
     // missed name column and falls back.
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: null, fullname: null, phone: ['0521234567'] },
-        { id: null, fullname: null, phone: ['0541234567'] },
+        { fullname: null, phone: ['0521234567'] },
+        { fullname: null, phone: ['0541234567'] },
       ])
     ).toBe(true)
   })
@@ -420,10 +378,10 @@ describe('shouldFallbackToAiAfterClientParse', () => {
     // 3 of 4 complete, only 1 missing a name → below the 50% threshold.
     expect(
       shouldFallbackToAiAfterClientParse([
-        { id: null, fullname: 'ישראל כהן', phone: ['0521234567'] },
-        { id: null, fullname: 'שרה לוי', phone: ['0541234567'] },
-        { id: '123456789', fullname: 'דוד מזרחי', phone: ['0531234567'] },
-        { id: null, fullname: null, phone: ['0501234567'] },
+        { fullname: 'ישראל כהן', phone: ['0521234567'] },
+        { fullname: 'שרה לוי', phone: ['0541234567'] },
+        { fullname: 'דוד מזרחי', phone: ['0531234567'] },
+        { fullname: null, phone: ['0501234567'] },
       ])
     ).toBe(false)
   })
