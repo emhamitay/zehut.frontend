@@ -191,6 +191,21 @@ export async function deleteUser(id: string): Promise<void> {
   }
 }
 
+// Soft-disable: the account is renamed to username#N, hidden from listings and
+// blocked from login, but its contact pages are preserved. Returns the renamed
+// user.
+export async function deactivateUser(id: string): Promise<AuthUser> {
+  const res = await apiFetch(`/api/users/${id}/deactivate`, { method: 'POST' })
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string
+    user?: AuthUser
+  }
+  if (!res.ok || !data.user) {
+    throw new Error(data.error ?? 'deactivate_user_failed')
+  }
+  return data.user
+}
+
 // ─── Contact Pages (דפי קשר) ─────────────────────────────────────────────────
 
 export type CrossPageWarning = {
@@ -199,6 +214,7 @@ export type CrossPageWarning = {
   otherPageId: string
   otherPageNumber: number
   otherCreatedByUsername: string
+  otherCreatedByActive: boolean
   alertKind: string
 }
 
@@ -232,6 +248,7 @@ export type PersonContactPageInfo = {
   season: string
   createdByUserId: string
   createdByUsername: string
+  createdByActive: boolean
 } | null
 
 export async function generateContactPage(targetUserId?: string): Promise<ContactPage> {

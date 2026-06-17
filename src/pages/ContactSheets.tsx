@@ -13,6 +13,7 @@ import {
 } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '@/components/ui/button'
+import { INACTIVE_SUFFIX } from '../lib/user-admin-copy'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -80,7 +81,8 @@ function WarningNote({
         {' — '}
         אותו מספר טלפון רשום גם אצל <strong>{otherName}</strong>, המופיע
         בדף&nbsp;#{w.otherPageNumber} של{' '}
-        <strong>{w.otherCreatedByUsername}</strong>. סביר שאחד הנתונים הוקלד
+        <strong>{w.otherCreatedByUsername}</strong>
+        {!w.otherCreatedByActive && INACTIVE_SUFFIX}. סביר שאחד הנתונים הוקלד
         בטעות — יש לתקן באחד הצדדים.
       </td>
     </tr>

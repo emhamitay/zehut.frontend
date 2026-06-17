@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import {
   createUser,
+  deactivateUser,
   deleteUser,
+  listContactPages,
   listUsers,
   type AuthUser,
 } from '../lib/api'
@@ -10,6 +12,9 @@ import { useAuth } from '../auth/AuthContext'
 import { Button } from '@/components/ui/button'
 import { SparkIcon, UsersIcon, WarningIcon } from '@/components/icons'
 import PasswordField from '@/components/PasswordField'
+import { DeleteUserDialog } from '@/components/DeleteUserDialog'
+
+type DeleteTarget = { user: AuthUser; pageCount: number }
 
 export default function Users() {
   const { user: me } = useAuth()
@@ -19,6 +24,9 @@ export default function Users() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [target, setTarget] = useState<DeleteTarget | null>(null)
+  const [dialogBusy, setDialogBusy] = useState(false)
+  const [dialogError, setDialogError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -50,14 +58,53 @@ export default function Users() {
     }
   }
 
-  async function onDelete(id: string) {
+  // Open the delete dialog. We first look up how many contact pages the user
+  // created so the dialog can decide between a plain confirm and the
+  // destructive warning + deactivate alternative.
+  async function onDelete(user: AuthUser) {
     setError(null)
-    if (!confirm('למחוק את המשתמש?')) return
+    setDialogError(null)
     try {
-      await deleteUser(id)
-      await load()
+      const pages = await listContactPages(user.id)
+      setTarget({ user, pageCount: pages.length })
     } catch (err) {
       setError((err as Error).message)
+    }
+  }
+
+  function closeDialog() {
+    if (dialogBusy) return
+    setTarget(null)
+    setDialogError(null)
+  }
+
+  async function onConfirmDelete() {
+    if (!target) return
+    setDialogError(null)
+    setDialogBusy(true)
+    try {
+      await deleteUser(target.user.id)
+      setTarget(null)
+      await load()
+    } catch (err) {
+      setDialogError((err as Error).message)
+    } finally {
+      setDialogBusy(false)
+    }
+  }
+
+  async function onDeactivate() {
+    if (!target) return
+    setDialogError(null)
+    setDialogBusy(true)
+    try {
+      await deactivateUser(target.user.id)
+      setTarget(null)
+      await load()
+    } catch (err) {
+      setDialogError((err as Error).message)
+    } finally {
+      setDialogBusy(false)
     }
   }
 
@@ -133,7 +180,7 @@ export default function Users() {
                 <Button
                   variant="destructive"
                   size="sm"
-                  onClick={() => onDelete(u.id)}
+                  onClick={() => onDelete(u)}
                   disabled={u.id === me?.id}
                   title={u.id === me?.id ? 'לא ניתן למחוק את עצמך' : undefined}
                 >
@@ -149,6 +196,18 @@ export default function Users() {
           מומלץ לשמור הרשאות גישה רק למשתמשים פעילים.
         </p>
       </div>
+
+      {target && (
+        <DeleteUserDialog
+          username={target.user.username}
+          pageCount={target.pageCount}
+          busy={dialogBusy}
+          error={dialogError}
+          onDeactivate={onDeactivate}
+          onConfirmDelete={onConfirmDelete}
+          onClose={closeDialog}
+        />
+      )}
     </AppLayout>
   )
 }
