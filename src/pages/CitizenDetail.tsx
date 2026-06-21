@@ -24,6 +24,7 @@ import {
   inlineFieldNote,
   type CollidingField,
 } from '../lib/data-error-copy'
+import { INACTIVE_SUFFIX } from '../lib/user-admin-copy'
 
 const FIELD_LABELS: Record<PersonAuditField, string> = {
   fullname: 'שם מלא',
@@ -320,7 +321,13 @@ export default function CitizenDetail() {
                 · עונה {contactPage.season}
               </span>
               <span className="text-xs text-slate-500">
-                · של <span className="font-medium text-slate-700">{contactPage.createdByUsername}</span>
+                · של{' '}
+                <span className="font-medium text-slate-700">
+                  {contactPage.createdByUsername}
+                </span>
+                {!contactPage.createdByActive && (
+                  <span className="text-slate-400">{INACTIVE_SUFFIX}</span>
+                )}
               </span>
             </div>
           ) : (
